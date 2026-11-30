@@ -1,6 +1,6 @@
 {
  "items": 556,
- "ads": 467,
+ "ads": 468,
  "skipped": [
   "Samsung A08 6/128 Silver",
   "Samsung A08 6/128 Green",
@@ -89,7 +89,6 @@
   "Samsung Galaxy Buds 3 Pro Silver|",
   "Samsung S26|pink gold",
   "Xiaomi MIX Flip|purple",
-  "iPad Pro 13 M5|black",
   "iPhone 15|green",
   "Яндекс Станция Дуо Макс Red|"
  ],
@@ -315,6 +314,7 @@
   "iPad Air 13 M4 128ГБ Blue LTE  →  Планшет Apple iPad Air 13 M4 128 ГБ Wi-Fi (Голубой)",
   "iPad Pro 11 M5 256ГБ Black Wi-Fi  →  Планшет Apple iPad Pro 11 M5 (2025) 256 ГБ Wi-Fi (Черный космос)",
   "iPad Pro 13 M5 256ГБ Silver Wi-Fi  →  Планшет Apple iPad Pro 13 M5 (2025) 256 ГБ Wi-Fi (Серебристый)",
+  "iPad Pro 13 M5 512ГБ Black Wi-Fi  →  Планшет Apple iPad Pro 13 M5 (2025) 256 ГБ Wi-Fi (Черный космос)",
   "GoPro Mission 1  →  Экшн-камера GoPro MISSION 1",
   "GoPro Mission 1 Pro  →  Экшн-камера GoPro MISSION 1 PRO",
   "Insta 360 X5 - Cycling Bundle  →  Экшн-камера Insta360 X5 Essential bundle",
@@ -406,7 +406,6 @@
   "MacBook Air 15 | Midnight",
   "MacBook Air 15 | Midnight",
   "Apple Watch S11 46 Rose Gold M/L | ",
-  "iPad Pro 13 M5 | Black | ошибка загрузки: <urlopen error timed out>",
   "GoPro Lit Hero 4K | ",
   "GoPro Max 2 8K 360 | ",
   "GoPro Max 2 True 8K 360 Accessory Bundle | ",

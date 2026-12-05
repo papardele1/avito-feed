@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/check-avito-autoload.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-avito-autoload.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -49,20 +52,13 @@ jobs:
               "https://api.avito.ru/autoload/v1/profile",
               headers={"Authorization": "Bearer " + token},
           )
-          req = urllib.request.Request("https://api.avito.ru/autoload/v1/user-docs/tree", headers={"Authorization": "Bearer " + token})
-          with open_request(req, "Avito category tree") as response:
-              tree = json.load(response)
-          def nodes(value, trail=()):
-              if isinstance(value, dict):
-                  if isinstance(value.get("slug"), str):
-                      trail = (*trail, value.get("name") or value.get("title") or value.get("label") or "")
-                      yield value["slug"], trail
-                  for child in value.values():
-                      yield from nodes(child, trail)
-              elif isinstance(value, list):
-                  for child in value:
-                      yield from nodes(child, trail)
-          for slug, trail in nodes(tree):
-              if "Детская одежда и обувь" in trail and any(x in trail[-1].lower() for x in ("брюк", "джинс", "куртк", "костюм", "комплект")):
-                  print("CATEGORY", slug, "/".join(trail))
+          for endpoint in ("current", "current/items?perPage=4&page=1&sections=error_params"):
+              req = urllib.request.Request("https://api.avito.ru/autoload/v4/uploads/" + endpoint, headers={"Authorization": "Bearer " + token})
+              with open_request(req, "Avito report") as response:
+                  data = json.load(response)
+              if endpoint == "current":
+                  print("RESULT", data.get("upload_id"), data.get("status"), json.dumps(data.get("stats"), ensure_ascii=False))
+              else:
+                  for item in data.get("items", []):
+                      print("ITEM", item.get("ad_id"), [(m.get("title"), m.get("description", "").split("<a")[0]) for m in item.get("messages", []) if m.get("type") == "error"])
           PY

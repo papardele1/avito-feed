@@ -1,5 +1,8 @@
 name: Check Avito Autoload access
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-avito-autoload.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -46,50 +49,20 @@ jobs:
               "https://api.avito.ru/autoload/v1/profile",
               headers={"Authorization": "Bearer " + token},
           )
-          with open_request(profile_request, "Avito Autoload profile") as response:
-              profile = json.load(response)
-              print("PROFILE_STATE", profile.get("autoload_enabled"), urllib.parse.urlsplit(profile.get("upload_url") or "").hostname)
-          for endpoint in ("/autoload/v4/uploads/current", "/autoload/v4/uploads/last_successful"):
-              req = urllib.request.Request("https://api.avito.ru" + endpoint, headers={"Authorization": "Bearer " + token})
-              try:
-                  with urllib.request.urlopen(req, timeout=30) as response:
-                      data = json.load(response)
-              except urllib.error.HTTPError as error:
-                  print("UPLOAD_STATUS", endpoint, error.code)
-              else:
-                  print("UPLOAD_STATUS", endpoint, 200, json.dumps({k: v for k, v in data.items() if isinstance(v, (int, float, bool)) or k in ("status", "state")}, ensure_ascii=False))
-                  print("UPLOAD_SUMMARY", endpoint, json.dumps({"stats": data.get("stats"), "events": data.get("events")}, ensure_ascii=False)[:4500])
-                  if endpoint.endswith("/current"):
-                      items_req = urllib.request.Request("https://api.avito.ru" + endpoint + "/items?perPage=4&page=1", headers={"Authorization": "Bearer " + token})
-                      try:
-                          with urllib.request.urlopen(items_req, timeout=25) as item_response:
-                              data = json.load(item_response)
-                              if isinstance(data, dict):
-                                  print("ITEM_KEYS", sorted(data))
-                                  for key, value in data.items():
-                                      if isinstance(value, list):
-                                          for row in value[:3]:
-                                              print("INSBOBO_STATUS", json.dumps(row, ensure_ascii=False)[:3500])
-                      except urllib.error.HTTPError as error:
-                          print("ITEMS_STATUS", error.code)
-          base = "https://api.avito.ru/autoload/v1/user-docs/"
-          def get_json(path):
-              req = urllib.request.Request(base + path, headers={"Authorization": "Bearer " + token})
-              with open_request(req, "Avito category schema") as response:
-                  return json.load(response)
-
-          sizes = get_json("node/bryuki_dlya_devochek/field/115576/values-json")
-          print("SIZE_VALUES", json.dumps(sizes, ensure_ascii=False)[:12000])
-          data = get_json("node/bryuki_dlya_devochek/fields")
-          for field in data.get("fields", []):
-              tag = field.get("tag", "")
-              label = field.get("label", "")
-              entries = field.get("content", [])
-              relevant = any(word in (tag + label).lower() for word in ("multi", "размер", "цвет", "цен", "предзаказ", "вариант", "адрес"))
-              if tag in ("Address", "Size", "Brand", "CountryExpedition", "MultiItem", "MultiName", "AdType", "Images", "ImageNames"):
-                  print("TAG", tag, label, [entry.get("required") for entry in entries], json.dumps([entry.get("values", []) for entry in entries], ensure_ascii=False)[:1200])
-                  if tag in ("Address", "Size", "Brand", "CountryExpedition", "MultiItem", "MultiName", "ImageNames"):
-                      print("RULE", field.get("descriptions", "")[:1500])
-                      if tag in ("Size", "Brand"):
-                          print("CATALOG", tag, json.dumps(field, ensure_ascii=False)[:10000])
+          req = urllib.request.Request("https://api.avito.ru/autoload/v1/user-docs/tree", headers={"Authorization": "Bearer " + token})
+          with open_request(req, "Avito category tree") as response:
+              tree = json.load(response)
+          def nodes(value, trail=()):
+              if isinstance(value, dict):
+                  if isinstance(value.get("slug"), str):
+                      trail = (*trail, value.get("name") or value.get("title") or value.get("label") or "")
+                      yield value["slug"], trail
+                  for child in value.values():
+                      yield from nodes(child, trail)
+              elif isinstance(value, list):
+                  for child in value:
+                      yield from nodes(child, trail)
+          for slug, trail in nodes(tree):
+              if "Детская одежда и обувь" in trail and any(x in trail[-1].lower() for x in ("брюк", "джинс", "куртк", "костюм", "комплект")):
+                  print("CATEGORY", slug, "/".join(trail))
           PY

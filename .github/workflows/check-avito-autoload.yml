@@ -81,6 +81,8 @@ jobs:
               with open_request(req, "Avito category schema") as response:
                   return json.load(response)
 
+          sizes = get_json("node/bryuki_dlya_devochek/field/115576/values-json")
+          print("SIZE_VALUES", json.dumps(sizes, ensure_ascii=False)[:12000])
           data = get_json("node/bryuki_dlya_devochek/fields")
           for field in data.get("fields", []):
               tag = field.get("tag", "")

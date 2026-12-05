@@ -1,8 +1,5 @@
 name: Check Avito Autoload access
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/check-avito-autoload.yml']
   workflow_dispatch:
 permissions: {}
 jobs:

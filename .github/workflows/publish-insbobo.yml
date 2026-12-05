@@ -2,7 +2,7 @@ name: Publish INSbobo Avito feed
 on:
   push:
     branches: [main]
-    paths: ['docs/avito.xml', '.github/workflows/publish-insbobo.yml']
+    paths: ['docs/avito.xml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,20 +12,9 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Wait for Avito manual-upload window
-        env:
-          EARLIEST_UPLOAD_UTC: "2026-12-05T20:13:00Z"
-        run: |
-          python3 - <<'PY'
-          import datetime, os, time
-
-          start = datetime.datetime.fromisoformat(os.environ["EARLIEST_UPLOAD_UTC"])
-          while (remaining := (start - datetime.datetime.now(datetime.timezone.utc)).total_seconds()) > 0:
-              time.sleep(min(remaining, 60))
-          PY
       - name: Verify configured feed and request upload
         env:
           AVITO_CLIENT_ID: ${{ secrets.AVITO_CLIENT_ID }}
@@ -40,8 +29,8 @@ jobs:
           expected = Path("docs/avito.xml").read_bytes()
           rows = ElementTree.fromstring(expected).findall("Ad")
           ids = {row.findtext("Id") for row in rows}
-          if len(rows) != 21 or len(ids) != 21 or any(not item.startswith("insbobo-dk26030-") for item in ids):
-              raise SystemExit("Expected exactly 21 unique INSbobo variants.")
+          if not rows or len(ids) != len(rows) or any(not item or not item.startswith(("insbobo-dk26030-", "insbobo-b01-")) for item in ids):
+              raise SystemExit("Expected a complete feed of unique INSbobo variants.")
 
           def api(path, label, data=None, headers=None, method=None):
               req = urllib.request.Request("https://api.avito.ru" + path, data=data, headers=headers or {}, method=method)
@@ -72,7 +61,7 @@ jobs:
           else:
               raise SystemExit("Avito's configured URL is not serving the new feed. No upload requested.")
           for image in {node.attrib["url"] for node in ElementTree.fromstring(expected).findall(".//Image")}:
-              if not image.startswith(source.rsplit("/", 1)[0] + "/img/insbobo-"):
+              if not image.startswith((source.rsplit("/", 1)[0] + "/img/insbobo-", "https://img.alicdn.com/bao/uploaded/")):
                   raise SystemExit("Unexpected image URL.")
               with urllib.request.urlopen(image, timeout=20) as response:
                   if not response.headers.get_content_type().startswith("image/"):
@@ -85,6 +74,11 @@ jobs:
               latest = api("/autoload/v4/uploads/current", "Read upload result", headers=auth)
               if latest.get("upload_id") != previous:
                   print("AVITO_RESULT", latest.get("upload_id"), latest.get("status"), json.dumps(latest.get("stats"), ensure_ascii=False))
-                  if latest.get("status") in {"success", "success_warning", "error", "failed"}:
+                  if latest.get("stats", {}).get("count", 0) >= len(rows) or latest.get("status") in {"success", "success_warning", "error", "failed"}:
+                      for section in ("success_published", "error_params"):
+                          report = api("/autoload/v4/uploads/current/items?perPage=50&page=1&sections=" + section, "Read Avito item report", headers=auth)
+                          for item in report.get("items", []):
+                              if item.get("ad_id") in ids:
+                                  print("AVITO_ITEM", section, json.dumps({key:item[key] for key in ("ad_id", "avito_id", "url", "avito_url") if key in item}, ensure_ascii=False), [m.get("title") for m in item.get("messages", []) if m.get("type") == "error"])
                       break
           PY

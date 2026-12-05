@@ -1,5 +1,8 @@
 name: Check Avito Autoload access
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-avito-autoload.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -55,4 +58,22 @@ jobs:
               else:
                   for item in data.get("items", []):
                       print("ITEM", item.get("ad_id"), [(m.get("title"), m.get("description", "").split("<a")[0]) for m in item.get("messages", []) if m.get("type") == "error"])
+          from xml.etree import ElementTree
+          catalog_url = "https://avito.ru/web/1/catalogs/content/feed/brendy_fashion.xml"
+          try:
+              with urllib.request.urlopen(catalog_url, timeout=30) as response:
+                  data = response.read()
+              catalog = ElementTree.fromstring(data)
+              values = {s.strip() for node in catalog.iter() for s in [node.text or "", *node.attrib.values()] if s.strip()}
+              print("BRAND_CATALOG", len(values), sorted(s for s in values if "insbobo" in s.casefold() or s.casefold() in {"другое", "другой", "другой бренд", "без бренда", "нет бренда", "не указан", "прочее"}))
+          except (urllib.error.HTTPError, ElementTree.ParseError) as error:
+              print("BRAND_CATALOG_ERROR", type(error).__name__, getattr(error, "code", ""))
+          for slug in ("kostiumy", "pidzaki_i_kostiumy_2178795", "dzhinsy", "kurtki_i_puxoviki_2179536"):
+              req = urllib.request.Request("https://api.avito.ru/autoload/v1/user-docs/node/" + slug + "/fields", headers={"Authorization": "Bearer " + token})
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as response:
+                      data = json.load(response)
+                  print("CATEGORY_FIELDS", slug, json.dumps([{"tag": f.get("tag"), "required": any(x.get("required") for x in f.get("content", [])), "values": [v.get("value") for x in f.get("content", []) for v in x.get("values", [])][:12]} for f in data.get("fields", []) if any(x.get("required") for x in f.get("content", [])) or f.get("tag") in {"MultiItem", "MultiName", "Color"}], ensure_ascii=False))
+              except urllib.error.HTTPError as error:
+                  print("CATEGORY_ERROR", slug, error.code)
           PY

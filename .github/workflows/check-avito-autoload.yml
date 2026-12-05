@@ -57,23 +57,25 @@ jobs:
               with open_request(req, "Avito category schema") as response:
                   return json.load(response)
 
-          def categories(node):
+          def categories(node, trail=()):
               if isinstance(node, dict):
                   if isinstance(node.get("slug"), str):
-                      yield node
+                      label = node.get("name") or node.get("title") or node.get("label") or ""
+                      trail = (*trail, label)
+                      yield node, trail
                   for value in node.values():
-                      yield from categories(value)
+                      yield from categories(value, trail)
               elif isinstance(node, list):
                   for value in node:
-                      yield from categories(value)
+                      yield from categories(value, trail)
 
           tree = get_json("tree")
-          for node in categories(tree):
-              label = " ".join(str(node.get(key, "")) for key in ("name", "title", "label"))
-              if any(word in label.lower() for word in ("девоч", "брюк", "детская одежда", "одежда для детей")):
-                  print("CATEGORY", node["slug"], label.strip())
-                  if "брюк" in label.lower() or "девоч" in label.lower():
-                      data = get_json("node/" + urllib.parse.quote(node["slug"], safe="") + "/fields")
-                      for field in data.get("fields", []):
-                          print("FIELD", json.dumps({k: field[k] for k in ("name", "title", "required", "slug", "type") if k in field}, ensure_ascii=False))
+          for node, trail in categories(tree):
+              label = "/".join(trail)
+              if any(word in label.lower() for word in ("девоч", "брюк", "детская одежда", "одежда для детей")) and ("брюк" in label.lower() or "девоч" in trail[-1].lower()):
+                  print("CATEGORY", node["slug"], label)
+          data = get_json("node/bryuki_2302102/fields")
+          for field in data.get("fields", []):
+              line = json.dumps(field, ensure_ascii=False)
+              print("FIELD", line[:360])
           PY

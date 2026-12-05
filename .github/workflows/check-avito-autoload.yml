@@ -57,25 +57,14 @@ jobs:
               with open_request(req, "Avito category schema") as response:
                   return json.load(response)
 
-          def categories(node, trail=()):
-              if isinstance(node, dict):
-                  if isinstance(node.get("slug"), str):
-                      label = node.get("name") or node.get("title") or node.get("label") or ""
-                      trail = (*trail, label)
-                      yield node, trail
-                  for value in node.values():
-                      yield from categories(value, trail)
-              elif isinstance(node, list):
-                  for value in node:
-                      yield from categories(value, trail)
-
-          tree = get_json("tree")
-          for node, trail in categories(tree):
-              label = "/".join(trail)
-              if any(word in label.lower() for word in ("девоч", "брюк", "детская одежда", "одежда для детей")) and ("брюк" in label.lower() or "девоч" in trail[-1].lower()):
-                  print("CATEGORY", node["slug"], label)
-          data = get_json("node/bryuki_2302102/fields")
+          data = get_json("node/bryuki_dlya_devochek/fields")
           for field in data.get("fields", []):
-              line = json.dumps(field, ensure_ascii=False)
-              print("FIELD", line[:360])
+              tag = field.get("tag", "")
+              label = field.get("label", "")
+              entries = field.get("content", [])
+              relevant = any(word in (tag + label).lower() for word in ("multi", "размер", "цвет", "цен", "предзаказ", "вариант", "адрес"))
+              if relevant or any(entry.get("required") for entry in entries):
+                  print("TAG", tag, label, [entry.get("required") for entry in entries], json.dumps([entry.get("values", []) for entry in entries], ensure_ascii=False)[:1200])
+                  if "multi" in tag.lower() or "вариант" in label.lower():
+                      print("RULE", field.get("descriptions", "")[:1500])
           PY

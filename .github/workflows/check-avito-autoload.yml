@@ -51,7 +51,7 @@ jobs:
           )
           with open_request(profile_request, "Avito Autoload profile") as response:
               profile = json.load(response)
-              print("PROFILE_KEYS", sorted(profile) if isinstance(profile, dict) else type(profile).__name__)
+              print("PROFILE_STATE", profile.get("autoload_enabled"), urllib.parse.urlsplit(profile.get("upload_url") or "").hostname)
           for endpoint in ("/autoload/v4/uploads/current", "/autoload/v4/uploads/last_successful"):
               req = urllib.request.Request("https://api.avito.ru" + endpoint, headers={"Authorization": "Bearer " + token})
               try:
@@ -61,6 +61,7 @@ jobs:
                   print("UPLOAD_STATUS", endpoint, error.code)
               else:
                   print("UPLOAD_STATUS", endpoint, 200, json.dumps({k: v for k, v in data.items() if isinstance(v, (int, float, bool)) or k in ("status", "state")}, ensure_ascii=False))
+                  print("UPLOAD_KEYS", sorted(data))
           base = "https://api.avito.ru/autoload/v1/user-docs/"
           def get_json(path):
               req = urllib.request.Request(base + path, headers={"Authorization": "Bearer " + token})

@@ -63,13 +63,16 @@ jobs:
                   print("UPLOAD_STATUS", endpoint, 200, json.dumps({k: v for k, v in data.items() if isinstance(v, (int, float, bool)) or k in ("status", "state")}, ensure_ascii=False))
                   print("UPLOAD_SUMMARY", endpoint, json.dumps({"stats": data.get("stats"), "events": data.get("events")}, ensure_ascii=False)[:4500])
                   if endpoint.endswith("/current"):
-                      items_req = urllib.request.Request("https://api.avito.ru" + endpoint + "/items?query=insbobo-dk26030", headers={"Authorization": "Bearer " + token})
+                      items_req = urllib.request.Request("https://api.avito.ru" + endpoint + "/items?perPage=25&page=1&sections=error_params", headers={"Authorization": "Bearer " + token})
                       try:
                           with urllib.request.urlopen(items_req, timeout=25) as item_response:
                               data = json.load(item_response)
                               if isinstance(data, dict):
-                                  for row in data.get("items", [])[:4]:
-                                      print("INSBOBO_STATUS", json.dumps(row, ensure_ascii=False)[:2200])
+                                  print("ITEM_KEYS", sorted(data))
+                                  for key, value in data.items():
+                                      if isinstance(value, list):
+                                          for row in value[:3]:
+                                              print("INSBOBO_STATUS", json.dumps(row, ensure_ascii=False)[:3500])
                       except urllib.error.HTTPError as error:
                           print("ITEMS_STATUS", error.code)
           base = "https://api.avito.ru/autoload/v1/user-docs/"

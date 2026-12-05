@@ -63,7 +63,7 @@ jobs:
                   print("UPLOAD_STATUS", endpoint, 200, json.dumps({k: v for k, v in data.items() if isinstance(v, (int, float, bool)) or k in ("status", "state")}, ensure_ascii=False))
                   print("UPLOAD_SUMMARY", endpoint, json.dumps({"stats": data.get("stats"), "events": data.get("events")}, ensure_ascii=False)[:4500])
                   if endpoint.endswith("/current"):
-                      items_req = urllib.request.Request("https://api.avito.ru" + endpoint + "/items?perPage=25&page=1&sections=error_params", headers={"Authorization": "Bearer " + token})
+                      items_req = urllib.request.Request("https://api.avito.ru" + endpoint + "/items?perPage=4&page=1", headers={"Authorization": "Bearer " + token})
                       try:
                           with urllib.request.urlopen(items_req, timeout=25) as item_response:
                               data = json.load(item_response)
@@ -94,5 +94,5 @@ jobs:
                   if tag in ("Address", "Size", "Brand", "CountryExpedition", "MultiItem", "MultiName", "ImageNames"):
                       print("RULE", field.get("descriptions", "")[:1500])
                       if tag in ("Size", "Brand"):
-                          print("CATALOG", tag, json.dumps(entries, ensure_ascii=False)[:10000])
+                          print("CATALOG", tag, json.dumps(field, ensure_ascii=False)[:10000])
           PY

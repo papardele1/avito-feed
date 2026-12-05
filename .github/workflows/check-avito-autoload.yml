@@ -1,5 +1,8 @@
 name: Check Avito Autoload access
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-avito-autoload.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -47,7 +50,17 @@ jobs:
               headers={"Authorization": "Bearer " + token},
           )
           with open_request(profile_request, "Avito Autoload profile") as response:
-              print(f"Avito Autoload profile: HTTP {response.status}.")
+              profile = json.load(response)
+              print("PROFILE_KEYS", sorted(profile) if isinstance(profile, dict) else type(profile).__name__)
+          for endpoint in ("/autoload/v4/uploads/current", "/autoload/v4/uploads/last_successful"):
+              req = urllib.request.Request("https://api.avito.ru" + endpoint, headers={"Authorization": "Bearer " + token})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      data = json.load(response)
+              except urllib.error.HTTPError as error:
+                  print("UPLOAD_STATUS", endpoint, error.code)
+              else:
+                  print("UPLOAD_STATUS", endpoint, 200, json.dumps({k: v for k, v in data.items() if isinstance(v, (int, float, bool)) or k in ("status", "state")}, ensure_ascii=False))
           base = "https://api.avito.ru/autoload/v1/user-docs/"
           def get_json(path):
               req = urllib.request.Request(base + path, headers={"Authorization": "Bearer " + token})
@@ -60,8 +73,8 @@ jobs:
               label = field.get("label", "")
               entries = field.get("content", [])
               relevant = any(word in (tag + label).lower() for word in ("multi", "размер", "цвет", "цен", "предзаказ", "вариант", "адрес"))
-              if relevant or any(entry.get("required") for entry in entries):
+              if tag in ("Address", "Size", "Brand", "CountryExpedition", "MultiItem", "MultiName", "AdType", "Images", "ImageNames"):
                   print("TAG", tag, label, [entry.get("required") for entry in entries], json.dumps([entry.get("values", []) for entry in entries], ensure_ascii=False)[:1200])
-                  if "multi" in tag.lower() or "вариант" in label.lower():
+                  if tag in ("Address", "Size", "Brand", "CountryExpedition", "MultiItem", "MultiName", "ImageNames"):
                       print("RULE", field.get("descriptions", "")[:1500])
           PY

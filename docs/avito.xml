@@ -1184,6 +1184,7 @@
     <Apparel>Брюки и шорты</Apparel>
     <ApparelType>Джинсы</ApparelType>
     <Condition>Новое</Condition>
+    <Delivery>Выключена</Delivery>
     <AdType>Товар приобретен на продажу</AdType>
     <Brand>Другой</Brand>
     <Color>Синий</Color>
@@ -1211,6 +1212,7 @@
     <Apparel>Брюки и шорты</Apparel>
     <ApparelType>Джинсы</ApparelType>
     <Condition>Новое</Condition>
+    <Delivery>Выключена</Delivery>
     <AdType>Товар приобретен на продажу</AdType>
     <Brand>Другой</Brand>
     <Color>Синий</Color>
@@ -1238,6 +1240,7 @@
     <Apparel>Брюки и шорты</Apparel>
     <ApparelType>Джинсы</ApparelType>
     <Condition>Новое</Condition>
+    <Delivery>Выключена</Delivery>
     <AdType>Товар приобретен на продажу</AdType>
     <Brand>Другой</Brand>
     <Color>Синий</Color>
@@ -1265,6 +1268,7 @@
     <Apparel>Брюки и шорты</Apparel>
     <ApparelType>Джинсы</ApparelType>
     <Condition>Новое</Condition>
+    <Delivery>Выключена</Delivery>
     <AdType>Товар приобретен на продажу</AdType>
     <Brand>Другой</Brand>
     <Color>Синий</Color>
@@ -1292,6 +1296,7 @@
     <Apparel>Брюки и шорты</Apparel>
     <ApparelType>Джинсы</ApparelType>
     <Condition>Новое</Condition>
+    <Delivery>Выключена</Delivery>
     <AdType>Товар приобретен на продажу</AdType>
     <Brand>Другой</Brand>
     <Color>Синий</Color>
@@ -1319,6 +1324,7 @@
     <Apparel>Брюки и шорты</Apparel>
     <ApparelType>Джинсы</ApparelType>
     <Condition>Новое</Condition>
+    <Delivery>Выключена</Delivery>
     <AdType>Товар приобретен на продажу</AdType>
     <Brand>Другой</Brand>
     <Color>Синий</Color>
@@ -1346,6 +1352,7 @@
     <Apparel>Брюки и шорты</Apparel>
     <ApparelType>Джинсы</ApparelType>
     <Condition>Новое</Condition>
+    <Delivery>Выключена</Delivery>
     <AdType>Товар приобретен на продажу</AdType>
     <Brand>Другой</Brand>
     <Color>Синий</Color>

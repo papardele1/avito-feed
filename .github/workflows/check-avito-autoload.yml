@@ -91,4 +91,6 @@ jobs:
                   print("TAG", tag, label, [entry.get("required") for entry in entries], json.dumps([entry.get("values", []) for entry in entries], ensure_ascii=False)[:1200])
                   if tag in ("Address", "Size", "Brand", "CountryExpedition", "MultiItem", "MultiName", "ImageNames"):
                       print("RULE", field.get("descriptions", "")[:1500])
+                      if tag in ("Size", "Brand"):
+                          print("CATALOG", tag, json.dumps(entries, ensure_ascii=False)[:10000])
           PY

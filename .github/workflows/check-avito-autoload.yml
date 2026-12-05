@@ -1,5 +1,8 @@
 name: Check Avito Autoload access
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-avito-autoload.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -58,7 +61,17 @@ jobs:
                   print("UPLOAD_STATUS", endpoint, error.code)
               else:
                   print("UPLOAD_STATUS", endpoint, 200, json.dumps({k: v for k, v in data.items() if isinstance(v, (int, float, bool)) or k in ("status", "state")}, ensure_ascii=False))
-                  print("UPLOAD_KEYS", sorted(data))
+                  print("UPLOAD_SUMMARY", endpoint, json.dumps({"stats": data.get("stats"), "events": data.get("events")}, ensure_ascii=False)[:4500])
+                  if endpoint.endswith("/current"):
+                      items_req = urllib.request.Request("https://api.avito.ru" + endpoint + "/items?query=insbobo-dk26030", headers={"Authorization": "Bearer " + token})
+                      try:
+                          with urllib.request.urlopen(items_req, timeout=25) as item_response:
+                              data = json.load(item_response)
+                              if isinstance(data, dict):
+                                  for row in data.get("items", [])[:4]:
+                                      print("INSBOBO_STATUS", json.dumps(row, ensure_ascii=False)[:2200])
+                      except urllib.error.HTTPError as error:
+                          print("ITEMS_STATUS", error.code)
           base = "https://api.avito.ru/autoload/v1/user-docs/"
           def get_json(path):
               req = urllib.request.Request(base + path, headers={"Authorization": "Bearer " + token})

@@ -1,0 +1,79 @@
+name: Publish INSbobo Avito feed
+on:
+  push:
+    branches: [main]
+    paths: ['docs/avito.xml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: avito-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify configured feed and request upload
+        env:
+          AVITO_CLIENT_ID: ${{ secrets.AVITO_CLIENT_ID }}
+          AVITO_CLIENT_SECRET: ${{ secrets.AVITO_CLIENT_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.error, urllib.parse, urllib.request
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          source = "https://raw.githubusercontent.com/papardele1/avito-feed/main/docs/avito.xml"
+          expected = Path("docs/avito.xml").read_bytes()
+          rows = ElementTree.fromstring(expected).findall("Ad")
+          ids = {row.findtext("Id") for row in rows}
+          if len(rows) != 21 or len(ids) != 21 or any(not item.startswith("insbobo-dk26030-") for item in ids):
+              raise SystemExit("Expected exactly 21 unique INSbobo variants.")
+
+          def api(path, label, data=None, headers=None, method=None):
+              req = urllib.request.Request("https://api.avito.ru" + path, data=data, headers=headers or {}, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as response:
+                      data = response.read()
+                      return json.loads(data) if data else {}
+              except urllib.error.HTTPError as error:
+                  print(label, "HTTP", error.code)
+                  raise SystemExit(1)
+
+          payload = urllib.parse.urlencode({
+              "grant_type": "client_credentials",
+              "client_id": os.environ["AVITO_CLIENT_ID"],
+              "client_secret": os.environ["AVITO_CLIENT_SECRET"],
+          }).encode()
+          token = api("/token/", "OAuth", payload, {"Content-Type": "application/x-www-form-urlencoded"})["access_token"]
+          auth = {"Authorization": "Bearer " + token}
+          profile = api("/autoload/v1/profile", "Read Autoload profile", headers=auth)
+          actual = urllib.parse.urlsplit(profile.get("upload_url") or "")
+          if not profile.get("autoload_enabled") or actual.scheme != "https" or actual.hostname != "raw.githubusercontent.com" or not actual.path.startswith("/papardele1/avito-feed/") or not actual.path.endswith("/docs/avito.xml") or actual.username or actual.password:
+              raise SystemExit("The account points to a different or disabled feed. No upload requested.")
+          for attempt in range(10):
+              with urllib.request.urlopen(profile["upload_url"], timeout=20) as response:
+                  if response.read() == expected:
+                      break
+              time.sleep(8)
+          else:
+              raise SystemExit("Avito's configured URL is not serving the new feed. No upload requested.")
+          for image in {node.attrib["url"] for node in ElementTree.fromstring(expected).findall(".//Image")}:
+              if not image.startswith(source.rsplit("/", 1)[0] + "/img/insbobo-"):
+                  raise SystemExit("Unexpected image URL.")
+              with urllib.request.urlopen(image, timeout=20) as response:
+                  if not response.headers.get_content_type().startswith("image/"):
+                      raise SystemExit("A translated photo is unavailable.")
+          previous = api("/autoload/v4/uploads/current", "Read current upload", headers=auth).get("upload_id")
+          result = api("/autoload/v1/upload", "Request Avito upload", headers=auth, method="POST")
+          print("AVITO_UPLOAD_REQUEST_ACCEPTED", json.dumps({k:v for k,v in result.items() if k in {"status", "upload_id", "success"}}, ensure_ascii=False))
+          for attempt in range(18):
+              time.sleep(12)
+              latest = api("/autoload/v4/uploads/current", "Read upload result", headers=auth)
+              if latest.get("upload_id") != previous:
+                  print("AVITO_RESULT", latest.get("upload_id"), latest.get("status"), json.dumps(latest.get("stats"), ensure_ascii=False))
+                  if latest.get("status") in {"success", "success_warning", "error", "failed"}:
+                      break
+          PY

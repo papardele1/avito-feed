@@ -33,6 +33,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, time, urllib.error, urllib.parse, urllib.request
+          from concurrent.futures import ThreadPoolExecutor
           from pathlib import Path
           from xml.etree import ElementTree
 
@@ -79,12 +80,15 @@ jobs:
               raise SystemExit("Avito's configured URL is not serving the new feed. No upload requested.")
           if any(not 1 <= len(row.findall("./Images/Image")) <= 10 for row in rows):
               raise SystemExit("Every clothing offer must contain from 1 to 10 photos.")
-          for image in {node.attrib["url"] for node in ElementTree.fromstring(expected).findall(".//Image")}:
+          def verify_image(image):
               if not image.startswith((source.rsplit("/", 1)[0] + "/img/insbobo-", "https://img.alicdn.com/bao/uploaded/")):
                   raise SystemExit("Unexpected image URL.")
               with urllib.request.urlopen(image, timeout=20) as response:
                   if not response.headers.get_content_type().startswith("image/"):
                       raise SystemExit("A translated photo is unavailable.")
+          images = {node.attrib["url"] for node in ElementTree.fromstring(expected).findall(".//Image")}
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              list(pool.map(verify_image, images))
           previous = api("/autoload/v4/uploads/current", "Read current upload", headers=auth).get("upload_id")
           result = api("/autoload/v1/upload", "Request Avito upload", headers=auth, method="POST")
           print("AVITO_UPLOAD_REQUEST_ACCEPTED", json.dumps({k:v for k,v in result.items() if k in {"status", "upload_id", "success"}}, ensure_ascii=False))
@@ -119,7 +123,7 @@ jobs:
                                  "Read Avito validation errors", headers=auth)
                   rejected = [item for item in failures.get("items", [])
                               if item.get("ad_id") in refreshed]
-                  if rejected:
+                  if rejected and refreshed <= (published.keys() | {item["ad_id"] for item in rejected}):
                       for item in rejected:
                           messages = [{"code":msg.get("code"),"title":msg.get("title"),"description":msg.get("description")}
                                       for msg in item.get("messages", []) if msg.get("type") == "error"]
@@ -133,6 +137,8 @@ jobs:
                       print("AVITO_VERIFIED_TOTAL", len(published), "UPLOAD_ID", snapshot[0])
                       break
           else:
+              for item_id, (avito_id, url) in sorted(published.items()):
+                  print("AVITO_VERIFIED", item_id, avito_id, url)
               print("AVITO_UNCONFIRMED_IDS", sorted(refreshed - published.keys()))
               raise SystemExit("Avito has not confirmed all updated offers.")
           PY

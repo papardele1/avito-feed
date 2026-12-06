@@ -37,3 +37,4 @@ jobs:
           path: insbobo-assets
           compression-level: 4
           retention-days: 7
+          if-no-files-found: error

@@ -1,5 +1,8 @@
 name: Check Avito Autoload access
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-avito-autoload.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -55,13 +58,9 @@ jobs:
               else:
                   for item in data.get("items", []):
                       print("ITEM", json.dumps({k:item[k] for k in ("ad_id", "avito_id", "url") if k in item}, ensure_ascii=False), [(m.get("title"), m.get("description", "").split("<a")[0]) for m in item.get("messages", []) if m.get("type") == "error"])
-          for slug in ("kostiumy", "pidzaki_i_kostiumy_2178795", "dzhinsy", "kurtki_i_puxoviki_2179536"):
-              req = urllib.request.Request("https://api.avito.ru/autoload/v1/user-docs/node/" + slug + "/fields", headers={"Authorization": "Bearer " + token})
-              try:
-                  with urllib.request.urlopen(req, timeout=25) as response:
-                      data = json.load(response)
-                  print("DELIVERY_FIELDS", slug, json.dumps([f for f in data.get("fields", []) if f.get("tag") == "Delivery"], ensure_ascii=False)[:5000])
-                  print("CATEGORY_FIELDS", slug, json.dumps([{"tag": f.get("tag"), "required": any(x.get("required") for x in f.get("content", [])), "values": [v.get("value") for x in f.get("content", []) for v in x.get("values", [])][:12]} for f in data.get("fields", []) if any(x.get("required") for x in f.get("content", [])) or f.get("tag") == "Delivery"], ensure_ascii=False))
-              except urllib.error.HTTPError as error:
-                  print("CATEGORY_ERROR", slug, error.code)
+          req = urllib.request.Request("https://api.avito.ru/autoload/v1/user-docs/node/bryuki_dlya_devochek/fields", headers={"Authorization": "Bearer " + token})
+          with open_request(req, "Avito image requirements") as response:
+              for field in json.load(response).get("fields", []):
+                  if field.get("tag") == "Images":
+                      print("IMAGE_RULE", field.get("descriptions", "").replace("\n", " ")[:3000])
           PY

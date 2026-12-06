@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Wait for Avito manual-upload window
         env:
-          EARLIEST_UPLOAD_UTC: "2026-12-06T15:30:00Z"
+          EARLIEST_UPLOAD_UTC: "2026-12-06T16:33:00Z"
         run: |
           python3 - <<'PY'
           import datetime, os, time
@@ -113,6 +113,16 @@ jobs:
               uploaded_count = (latest.get("stats") or {}).get("count", 0)
               if uploaded_count >= len(rows) or snapshot[1] in {"success", "success_warning", "error", "failed"}:
                   published = published_items()
+                  failures = api("/autoload/v4/uploads/current/items?perPage=50&page=1&sections=error_params",
+                                 "Read Avito validation errors", headers=auth)
+                  rejected = [item for item in failures.get("items", [])
+                              if item.get("ad_id") in refreshed]
+                  if rejected:
+                      for item in rejected:
+                          messages = [{"code":msg.get("code"),"title":msg.get("title"),"description":msg.get("description")}
+                                      for msg in item.get("messages", []) if msg.get("type") == "error"]
+                          print("AVITO_REJECTED", item["ad_id"], json.dumps(messages, ensure_ascii=False))
+                      raise SystemExit("Avito rejected one or more requested offers.")
                   if refreshed <= published.keys():
                       for item_id, (avito_id, url) in sorted(published.items()):
                           print("AVITO_VERIFIED", item_id, avito_id, url)

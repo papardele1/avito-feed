@@ -1,14 +1,11 @@
 name: Check Avito Autoload access
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/check-avito-autoload.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 3
     steps:
       - name: Check credentials and Autoload access
         env:
@@ -45,45 +42,22 @@ jobs:
               raise SystemExit("Avito OAuth did not return an access token.")
           print("Avito OAuth succeeded.")
 
-          import time
-
-          def read(path):
-              request = urllib.request.Request("https://api.avito.ru" + path, headers={"Authorization": "Bearer " + token})
-              for attempt in range(6):
-                  try:
-                      with urllib.request.urlopen(request, timeout=30) as response:
-                          return json.load(response)
-                  except urllib.error.HTTPError as error:
-                      if error.code != 429 or attempt == 5:
-                          raise SystemExit(f"Avito HTTP {error.code} reading report")
-                      raw_delay = error.headers.get("Retry-After") or "55"
-                      time.sleep(min(100,max(30,int(raw_delay))) if raw_delay.isdigit() else 55)
-
-          slugs={"svitery_i_tolstovki_dlya_devochek","tolstovki_dlya_devochek","tolstovki_i_svitshoty_dlya_devochek"}
-          def visit(value):
-              if isinstance(value,dict):
-                  name=str(value.get("name") or "")
-                  slug=str(value.get("slug") or "")
-                  if slug and ("толстовк" in name.lower() or "2179526" in [str(item) for item in value.values() if isinstance(item,(int,str))]):
-                      slugs.add(slug)
-                      print("NODE",name,slug)
-                  for item in value.values():
-                      if isinstance(item,(dict,list)):
-                          visit(item)
-              elif isinstance(value,list):
-                  for item in value:
-                      visit(item)
-
-          visit(read("/autoload/v1/user-docs/tree"))
-          for node in sorted(slugs, key=lambda x: ("devoch" not in x,x))[:15]:
-              request=urllib.request.Request("https://api.avito.ru/autoload/v1/user-docs/node/"+urllib.parse.quote(node,safe="")+"/fields",headers={"Authorization":"Bearer "+token})
-              try:
-                  with urllib.request.urlopen(request,timeout=18) as response:
-                      data=json.load(response)
-              except urllib.error.HTTPError as error:
-                  print("HTTP",node,error.code)
-                  continue
-              for field in data.get("fields",[]):
-                  if field.get("tag") in {"GoodsType","Apparel","ApparelType","ApparelSubType"}:
-                      print("CATEGORY_FIELD",node,json.dumps(field,ensure_ascii=False)[:4500])
+          profile_request = urllib.request.Request(
+              "https://api.avito.ru/autoload/v1/profile",
+              headers={"Authorization": "Bearer " + token},
+          )
+          for endpoint in ("current", "current/items?perPage=50&page=1&sections=error_params", "current/items?perPage=50&page=1&sections=success_published", "current/items?perPage=50&page=2&sections=success_published"):
+              req = urllib.request.Request("https://api.avito.ru/autoload/v4/uploads/" + endpoint, headers={"Authorization": "Bearer " + token})
+              with open_request(req, "Avito report") as response:
+                  data = json.load(response)
+              if endpoint == "current":
+                  print("RESULT", data.get("upload_id"), data.get("status"), json.dumps(data.get("stats"), ensure_ascii=False))
+              else:
+                  for item in data.get("items", []):
+                      print("ITEM", json.dumps({k:item[k] for k in ("ad_id", "avito_id", "url") if k in item}, ensure_ascii=False), [(m.get("title"), m.get("description", "").split("<a")[0]) for m in item.get("messages", []) if m.get("type") == "error"])
+          req = urllib.request.Request("https://api.avito.ru/autoload/v1/user-docs/node/bryuki_dlya_devochek/fields", headers={"Authorization": "Bearer " + token})
+          with open_request(req, "Avito image requirements") as response:
+              for field in json.load(response).get("fields", []):
+                  if field.get("tag") == "Images":
+                      print("IMAGE_RULE", field.get("descriptions", "").replace("\n", " ")[:3000])
           PY

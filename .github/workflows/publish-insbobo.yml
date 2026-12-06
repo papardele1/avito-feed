@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Wait for Avito manual-upload window
         env:
-          EARLIEST_UPLOAD_UTC: "2026-12-06T17:40:00Z"
+          EARLIEST_UPLOAD_UTC: "2026-12-06T18:45:00Z"
         run: |
           python3 - <<'PY'
           import datetime, os, time
@@ -52,13 +52,18 @@ jobs:
 
           def api(path, label, data=None, headers=None, method=None):
               req = urllib.request.Request("https://api.avito.ru" + path, data=data, headers=headers or {}, method=method)
-              try:
-                  with urllib.request.urlopen(req, timeout=25) as response:
-                      data = response.read()
-                      return json.loads(data) if data else {}
-              except urllib.error.HTTPError as error:
-                  print(label, "HTTP", error.code)
-                  raise SystemExit(1)
+              for attempt in range(5):
+                  try:
+                      with urllib.request.urlopen(req, timeout=25) as response:
+                          data = response.read()
+                          return json.loads(data) if data else {}
+                  except urllib.error.HTTPError as error:
+                      if error.code == 429 and method != "POST" and attempt < 4:
+                          delay = error.headers.get("Retry-After") or "55"
+                          time.sleep(min(100,max(30,int(delay))) if delay.isdigit() else 55)
+                          continue
+                      print(label, "HTTP", error.code)
+                      raise SystemExit(1)
 
           payload = urllib.parse.urlencode({
               "grant_type": "client_credentials",
@@ -118,6 +123,10 @@ jobs:
                   previous_snapshot = snapshot
               uploaded_count = (latest.get("stats") or {}).get("count", 0)
               if uploaded_count >= len(rows) or snapshot[1] in {"success", "success_warning", "error", "failed"}:
+                  queued = sum(section.get("count",0) for section in (latest.get("stats") or {}).get("sections",[])
+                               if section.get("slug") == "will_publish_later")
+                  if queued and attempt < 20:
+                      continue
                   published = published_items()
                   failures = api("/autoload/v4/uploads/current/items?perPage=50&page=1&sections=error_params",
                                  "Read Avito validation errors", headers=auth)

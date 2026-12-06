@@ -59,20 +59,31 @@ jobs:
                       raw_delay = error.headers.get("Retry-After") or "55"
                       time.sleep(min(100,max(30,int(raw_delay))) if raw_delay.isdigit() else 55)
 
-          report = read("/autoload/v4/uploads/current")
-          print("AVITO_RESULT", report.get("upload_id"), report.get("status"), json.dumps(report.get("stats"), ensure_ascii=False))
-          for section in ("error_params","success_published","waiting_for_images","need_sync","publish_later"):
-              for page in range(1,5):
-                  payload=read(f"/autoload/v4/uploads/current/items?perPage=50&page={page}&sections={section}")
-                  items=payload.get("items") or []
-                  for item in items:
-                      details={k:item[k] for k in ("ad_id","avito_id","url","avito_url") if k in item}
-                      if section=="error_params":
-                          details["errors"]=[{k:m.get(k) for k in ("code","title","description")}
-                                             for m in item.get("messages",[]) if m.get("type")=="error"]
-                      print("AVITO_ITEM", section, json.dumps(details, ensure_ascii=False))
-                  if len(items)<50:
-                      break
-                  time.sleep(3)
-              time.sleep(4)
+          slugs={"svitery_i_tolstovki_dlya_devochek","tolstovki_dlya_devochek","tolstovki_i_svitshoty_dlya_devochek"}
+          def visit(value):
+              if isinstance(value,dict):
+                  name=str(value.get("name") or "")
+                  slug=str(value.get("slug") or "")
+                  if slug and ("толстовк" in name.lower() or "2179526" in [str(item) for item in value.values() if isinstance(item,(int,str))]):
+                      slugs.add(slug)
+                      print("NODE",name,slug)
+                  for item in value.values():
+                      if isinstance(item,(dict,list)):
+                          visit(item)
+              elif isinstance(value,list):
+                  for item in value:
+                      visit(item)
+
+          visit(read("/autoload/v1/user-docs/tree"))
+          for node in sorted(slugs, key=lambda x: ("devoch" not in x,x))[:15]:
+              request=urllib.request.Request("https://api.avito.ru/autoload/v1/user-docs/node/"+urllib.parse.quote(node,safe="")+"/fields",headers={"Authorization":"Bearer "+token})
+              try:
+                  with urllib.request.urlopen(request,timeout=18) as response:
+                      data=json.load(response)
+              except urllib.error.HTTPError as error:
+                  print("HTTP",node,error.code)
+                  continue
+              for field in data.get("fields",[]):
+                  if field.get("tag") in {"GoodsType","Apparel","ApparelType","ApparelSubType"}:
+                      print("CATEGORY_FIELD",node,json.dumps(field,ensure_ascii=False)[:4500])
           PY

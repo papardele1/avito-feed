@@ -1,0 +1,60 @@
+name: Read current Avito report
+on:
+  push:
+    branches: [insbobo-report-47826441647]
+    paths: ['.github/workflows/insbobo-read-upload.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check credentials and Autoload access
+        env:
+          AVITO_CLIENT_ID: ${{ secrets.AVITO_CLIENT_ID }}
+          AVITO_CLIENT_SECRET: ${{ secrets.AVITO_CLIENT_SECRET }}
+        run: |
+          python3 -u - <<'PY'
+          import json, os, urllib.error, urllib.parse, urllib.request
+
+          client_id = os.environ["AVITO_CLIENT_ID"]
+          client_secret = os.environ["AVITO_CLIENT_SECRET"]
+          if not client_id or not client_secret:
+              raise SystemExit("Add AVITO_CLIENT_ID and AVITO_CLIENT_SECRET to GitHub Actions secrets.")
+
+          def open_request(request, label):
+              try:
+                  return urllib.request.urlopen(request, timeout=30)
+              except urllib.error.HTTPError as error:
+                  raise SystemExit(f"{label}: HTTP {error.code}.")
+
+          data = urllib.parse.urlencode({
+              "grant_type": "client_credentials",
+              "client_id": client_id,
+              "client_secret": client_secret,
+          }).encode()
+          token_request = urllib.request.Request(
+              "https://api.avito.ru/token/",
+              data=data,
+              headers={"Content-Type": "application/x-www-form-urlencoded"},
+          )
+          with open_request(token_request, "Avito OAuth") as response:
+              token = json.load(response).get("access_token")
+          if not token:
+              raise SystemExit("Avito OAuth did not return an access token.")
+          print("Avito OAuth succeeded.")
+
+          profile_request = urllib.request.Request(
+              "https://api.avito.ru/autoload/v1/profile",
+              headers={"Authorization": "Bearer " + token},
+          )
+          for endpoint in ("current", "current/items?perPage=50&page=1&sections=error_params", "current/items?perPage=50&page=1&sections=success_published", "current/items?perPage=50&page=2&sections=success_published"):
+              req = urllib.request.Request("https://api.avito.ru/autoload/v4/uploads/" + endpoint, headers={"Authorization": "Bearer " + token})
+              with open_request(req, "Avito report") as response:
+                  data = json.load(response)
+              if endpoint == "current":
+                  print("RESULT", data.get("upload_id"), data.get("status"), json.dumps(data.get("stats"), ensure_ascii=False))
+              else:
+                  for item in data.get("items", []):
+                      print("ITEM", json.dumps({k:item[k] for k in ("ad_id", "avito_id", "url") if k in item}, ensure_ascii=False), [(m.get("title"), m.get("description", "").split("<a")[0]) for m in item.get("messages", []) if m.get("type") == "error"])
+          PY

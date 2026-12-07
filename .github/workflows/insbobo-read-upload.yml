@@ -56,4 +56,6 @@ jobs:
           print("RESULT", json.dumps({k: before.get(k) for k in ("upload_id", "status", "stats")}, ensure_ascii=False))
           if str(before.get("upload_id")) != "647937812":
               raise SystemExit("Current upload differs from first INSbobo batch")
+          latest_success = read("last_successful")
+          print("LAST_SUCCESS", json.dumps({k: latest_success.get(k) for k in ("upload_id", "status")}, ensure_ascii=False))
           PY

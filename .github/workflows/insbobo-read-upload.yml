@@ -56,5 +56,46 @@ jobs:
           print("RESULT", json.dumps({k: before.get(k) for k in ("upload_id", "status", "stats")}, ensure_ascii=False))
           latest_success = read("last_successful")
           print("LAST_SUCCESS", json.dumps({k: latest_success.get(k) for k in ("upload_id", "status")}, ensure_ascii=False))
+          def metadata(path):
+              req = urllib.request.Request("https://api.avito.ru" + path,
+                         headers={"Authorization": "Bearer " + token})
+              with open_request(req, "Avito metadata") as response:
+                  return json.load(response)
+
+          def sample(node, depth=0):
+              if isinstance(node, dict):
+                  return {k: sample(v, depth + 1) for k, v in list(node.items())[:12]}
+              if isinstance(node, list):
+                  return [sample(v, depth + 1) for v in node[:1]]
+              return node
+
+          def tree_nodes(value, parents=()):
+              if isinstance(value, dict):
+                  title = next((value[k] for k in ("name", "title", "label") if isinstance(value.get(k), str)), "")
+                  alias = next((value[k] for k in ("slug", "node_slug", "id") if value.get(k) is not None), None)
+                  here = parents + (title,) if title else parents
+                  if any("детская одежда" in str(t).lower() for t in here):
+                      print("CATEGORY", json.dumps({"trail": here, "alias": alias}, ensure_ascii=False))
+                  for item in value.values():
+                      if isinstance(item, (dict, list)):
+                          tree_nodes(item, here)
+              elif isinstance(value, list):
+                  for item in value:
+                      tree_nodes(item, parents)
+
+          for endpoint in ("/autoload/v4/uploads?dateFrom=2026-12-07&dateTo=2026-12-07", "/autoload/v1/user-docs/tree", "/autoload/v1/user-docs/node/2179574/fields"):
+              try:
+                  result = metadata(endpoint)
+                  print("METADATA_SHAPE", endpoint, json.dumps(sample(result), ensure_ascii=False)[:2800])
+                  if endpoint.endswith("/tree"):
+                      tree_nodes(result)
+                  if endpoint.endswith("/fields"):
+                      print("DELIVERY_FIELDS", json.dumps(result, ensure_ascii=False)[:15000])
+                  if "/uploads?" in endpoint:
+                      arr = result if isinstance(result, list) else next((v for v in result.values() if isinstance(v, list)), [])
+                      for row in arr[:20]:
+                          print("HISTORY", json.dumps({k:v for k,v in row.items() if k in ("upload_id","status","started_at","finished_at","created_at","source","file_name","trigger")}, ensure_ascii=False))
+              except (OSError, ValueError, SystemExit) as exc:
+                  print("METADATA_ERROR", endpoint, str(exc))
           PY
 

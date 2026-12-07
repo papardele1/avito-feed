@@ -69,33 +69,43 @@ jobs:
                   return [sample(v, depth + 1) for v in node[:1]]
               return node
 
-          def tree_nodes(value, parents=()):
+          slugs = (
+              "kurtki_i_puxoviki", "shorty", "bryuki", "dzhinsy", "tolstovki",
+              "zilety_2179535", "zilety_2179577", "bluzki_i_rubaski", "rubaski_2178789",
+              "domasniaia_odezda_2179524", "domasniaia_odezda", "pliaznaia_odezda_2178794", "pliaznaia_odezda",
+              "uteplyonnye_kombinezony", "uteplyonnye_kombinezony1", "futbolki_i_maiki", "maiki_i_topy",
+              "svitery", "svitery_2179528", "pidzaki_i_kostiumy_2178795", "kostiumy", "platya",
+          )
+          selected = {"Delivery", "Category", "GoodsType", "Apparel", "ApparelType", "ApparelSubType",
+                      "Size", "Color", "ManufacturerColor", "SpecificColor", "ManufacturerSize",
+                      "ClothesType", "Brand", "OnlinePayment"}
+          def summarize(value):
               if isinstance(value, dict):
-                  title = next((value[k] for k in ("name", "title", "label") if isinstance(value.get(k), str)), "")
-                  alias = next((value[k] for k in ("slug", "node_slug", "id") if value.get(k) is not None), None)
-                  here = parents + (title,) if title else parents
-                  if any("детская одежда" in str(t).lower() for t in here):
-                      print("CATEGORY", json.dumps({"trail": here, "alias": alias}, ensure_ascii=False))
-                  for item in value.values():
-                      if isinstance(item, (dict, list)):
-                          tree_nodes(item, here)
-              elif isinstance(value, list):
-                  for item in value:
-                      tree_nodes(item, parents)
-
-          for endpoint in ("/autoload/v4/uploads?dateFrom=2026-12-07&dateTo=2026-12-07", "/autoload/v1/user-docs/tree", "/autoload/v1/user-docs/node/2179574/fields"):
+                  for k,v in value.items():
+                      if isinstance(v, str) and v in selected:
+                          return [value]
+                  return [field for item in value.values() for field in summarize(item)]
+              if isinstance(value, list):
+                  return [field for item in value for field in summarize(item)]
+              return []
+          for slug in slugs:
               try:
-                  result = metadata(endpoint)
-                  print("METADATA_SHAPE", endpoint, json.dumps(sample(result), ensure_ascii=False)[:2800])
-                  if endpoint.endswith("/tree"):
-                      tree_nodes(result)
-                  if endpoint.endswith("/fields"):
-                      print("DELIVERY_FIELDS", json.dumps(result, ensure_ascii=False)[:15000])
-                  if "/uploads?" in endpoint:
-                      arr = result if isinstance(result, list) else next((v for v in result.values() if isinstance(v, list)), [])
-                      for row in arr[:20]:
-                          print("HISTORY", json.dumps({k:v for k,v in row.items() if k in ("upload_id","status","started_at","finished_at","created_at","source","file_name","trigger")}, ensure_ascii=False))
+                  info = metadata(f"/autoload/v1/user-docs/node/{slug}/fields")
+                  print("SCHEMA", slug, json.dumps(summarize(info), ensure_ascii=False))
+                  if slug == slugs[0]:
+                      print("SCHEMA_SAMPLE", json.dumps(sample(info), ensure_ascii=False)[:3800])
               except (OSError, ValueError, SystemExit) as exc:
-                  print("METADATA_ERROR", endpoint, str(exc))
+                  print("SCHEMA_ERROR", slug, str(exc))
+              time.sleep(0.7)
+          try:
+              path = "/autoload/v4/uploads?" + urllib.parse.urlencode({
+                  "dateFrom":"2026-12-07T00:00:00+03:00", "dateTo":"2026-12-08T00:00:00+03:00"})
+              history = metadata(path)
+              arr = history if isinstance(history, list) else next((v for v in history.values() if isinstance(v, list)), [])
+              print("HISTORY_SAMPLE", json.dumps(sample(history), ensure_ascii=False)[:2300])
+              for row in arr[:30]:
+                  print("HISTORY", json.dumps({k:v for k,v in row.items() if isinstance(v, (str,int)) and k not in ("file_url", "url")}, ensure_ascii=False))
+          except (OSError, ValueError, SystemExit) as exc:
+              print("HISTORY_ERROR", str(exc))
           PY
 

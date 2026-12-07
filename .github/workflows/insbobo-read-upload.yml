@@ -69,43 +69,35 @@ jobs:
                   return [sample(v, depth + 1) for v in node[:1]]
               return node
 
-          slugs = (
-              "kurtki_i_puxoviki", "shorty", "bryuki", "dzhinsy", "tolstovki",
-              "zilety_2179535", "zilety_2179577", "bluzki_i_rubaski", "rubaski_2178789",
-              "domasniaia_odezda_2179524", "domasniaia_odezda", "pliaznaia_odezda_2178794", "pliaznaia_odezda",
-              "uteplyonnye_kombinezony", "uteplyonnye_kombinezony1", "futbolki_i_maiki", "maiki_i_topy",
-              "svitery", "svitery_2179528", "pidzaki_i_kostiumy_2178795", "kostiumy", "platya",
-          )
-          selected = {"Delivery", "Category", "GoodsType", "Apparel", "ApparelType", "ApparelSubType",
-                      "Size", "Color", "ManufacturerColor", "SpecificColor", "ManufacturerSize",
-                      "ClothesType", "Brand", "OnlinePayment"}
-          def summarize(value):
-              if isinstance(value, dict):
-                  for k,v in value.items():
-                      if isinstance(v, str) and v in selected:
-                          return [value]
-                  return [field for item in value.values() for field in summarize(item)]
-              if isinstance(value, list):
-                  return [field for item in value for field in summarize(item)]
-              return []
-          for slug in slugs:
+          for slug in ("kurtki_i_puxoviki", "pliaznaia_odezda_2178794", "zilety_2179535",
+                       "bluzki_i_rubaski", "rubaski_2178789", "uteplyonnye_kombinezony",
+                       "uteplyonnye_kombinezony1", "futbolki_i_maiki","maiki_i_topy",
+                       "domasniaia_odezda_2179524","domasniaia_odezda","pliaznaia_odezda","svitery","svitery_2179528","shorty"):
               try:
                   info = metadata(f"/autoload/v1/user-docs/node/{slug}/fields")
-                  print("SCHEMA", slug, json.dumps(summarize(info), ensure_ascii=False))
-                  if slug == slugs[0]:
-                      print("SCHEMA_SAMPLE", json.dumps(sample(info), ensure_ascii=False)[:3800])
-              except (OSError, ValueError, SystemExit) as exc:
-                  print("SCHEMA_ERROR", slug, str(exc))
+                  print("REQUIRED",slug,json.dumps([{"tag":field["tag"],"label":field.get("label"),
+                        "links":[v.get("values_link_xml") for v in field.get("content",[]) if v.get("values_link_xml")]}
+                        for field in info["fields"] if any(v.get("required") or v.get("required_by_dependency") for v in field.get("content",[]))],ensure_ascii=False))
+                  for field in info["fields"]:
+                      if field.get("tag") != "Size": continue
+                      link = next((v.get("values_link_xml") for v in field.get("content",[]) if v.get("values_link_xml")), None)
+                      if not link: continue
+                      endpoint=urllib.parse.urlsplit(link)
+                      if endpoint.scheme != "https" or endpoint.netloc != "api.avito.ru": continue
+                      req=urllib.request.Request(link,headers={"Authorization":"Bearer "+token})
+                      with open_request(req,"Avito Size options") as response:
+                          print("SIZE_XML",slug,json.dumps(response.read(40000).decode()[:5500],ensure_ascii=False))
+                      break
+              except (OSError,ValueError,SystemExit) as exc: print("FIELD_ERROR",slug,str(exc))
               time.sleep(0.7)
           try:
-              path = "/autoload/v4/uploads?" + urllib.parse.urlencode({
-                  "dateFrom":"2026-12-07T00:00:00+03:00", "dateTo":"2026-12-08T00:00:00+03:00"})
-              history = metadata(path)
-              arr = history if isinstance(history, list) else next((v for v in history.values() if isinstance(v, list)), [])
-              print("HISTORY_SAMPLE", json.dumps(sample(history), ensure_ascii=False)[:2300])
-              for row in arr[:30]:
-                  print("HISTORY", json.dumps({k:v for k,v in row.items() if isinstance(v, (str,int)) and k not in ("file_url", "url")}, ensure_ascii=False))
-          except (OSError, ValueError, SystemExit) as exc:
-              print("HISTORY_ERROR", str(exc))
+              template = "https://www.avito.ru/autoload/documentation/templates?fileFormat=xml&language=eng&microcatId=2179574"
+              with open_request(urllib.request.Request(template,headers={"User-Agent":"Mozilla/5.0"}),"public template") as response:
+                  result=response.read(1500000).decode(errors="replace")
+              import re
+              for match in list(re.finditer(r"Выключена|&lt;Delivery|<Delivery|#field-Delivery",result))[:10]:
+                  print("TEMPLATE_MATCH", json.dumps(result[max(0,match.start()-120):match.end()+140],ensure_ascii=False))
+              print("TEMPLATE_LENGTH",len(result))
+          except (OSError,ValueError,SystemExit) as exc: print("TEMPLATE_ERROR",str(exc))
           PY
 

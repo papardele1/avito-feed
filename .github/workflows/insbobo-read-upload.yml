@@ -56,8 +56,8 @@ jobs:
           print("RESULT", json.dumps({k: before.get(k) for k in ("upload_id", "status", "stats")}, ensure_ascii=False))
           if str(before.get("upload_id")) != "647937812":
               raise SystemExit("Current upload differs from first INSbobo batch")
-          for section in ("error_deleted", "problem_other", "error_params", "success_published"):
-              for page in range(1, 14):
+          for section in ("success_published",):
+              for page in range(5, 7):
                   try:
                       data = read(f"current/items?perPage=100&page={page}&sections={section}")
                   except (SystemExit, TimeoutError, OSError) as exc:

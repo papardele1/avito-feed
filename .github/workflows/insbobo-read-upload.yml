@@ -7,7 +7,7 @@ permissions: {}
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 7
     steps:
       - name: Check credentials and Autoload access
         env:
@@ -15,7 +15,7 @@ jobs:
           AVITO_CLIENT_SECRET: ${{ secrets.AVITO_CLIENT_SECRET }}
         run: |
           python3 -u - <<'PY'
-          import json, os, urllib.error, urllib.parse, urllib.request
+          import json, os, time, urllib.error, urllib.parse, urllib.request
 
           client_id = os.environ["AVITO_CLIENT_ID"]
           client_secret = os.environ["AVITO_CLIENT_SECRET"]
@@ -23,10 +23,13 @@ jobs:
               raise SystemExit("Add AVITO_CLIENT_ID and AVITO_CLIENT_SECRET to GitHub Actions secrets.")
 
           def open_request(request, label):
-              try:
-                  return urllib.request.urlopen(request, timeout=30)
-              except urllib.error.HTTPError as error:
-                  raise SystemExit(f"{label}: HTTP {error.code}.")
+              for attempt in range(3):
+                  try:
+                      return urllib.request.urlopen(request, timeout=20)
+                  except urllib.error.HTTPError as error:
+                      if error.code != 429 or attempt == 2:
+                          raise SystemExit(f"{label}: HTTP {error.code}.")
+                      time.sleep(20)
 
           data = urllib.parse.urlencode({
               "grant_type": "client_credentials",
@@ -44,17 +47,28 @@ jobs:
               raise SystemExit("Avito OAuth did not return an access token.")
           print("Avito OAuth succeeded.")
 
-          profile_request = urllib.request.Request(
-              "https://api.avito.ru/autoload/v1/profile",
-              headers={"Authorization": "Bearer " + token},
-          )
-          for endpoint in ("current", "current/items?perPage=50&page=1&sections=error_params", "current/items?perPage=50&page=1&sections=success_published", "current/items?perPage=50&page=2&sections=success_published"):
-              req = urllib.request.Request("https://api.avito.ru/autoload/v4/uploads/" + endpoint, headers={"Authorization": "Bearer " + token})
-              with open_request(req, "Avito report") as response:
-                  data = json.load(response)
-              if endpoint == "current":
-                  print("RESULT", data.get("upload_id"), data.get("status"), json.dumps(data.get("stats"), ensure_ascii=False))
-              else:
-                  for item in data.get("items", []):
-                      print("ITEM", json.dumps({k:item[k] for k in ("ad_id", "avito_id", "url") if k in item}, ensure_ascii=False), [(m.get("title"), m.get("description", "").split("<a")[0]) for m in item.get("messages", []) if m.get("type") == "error"])
+          def read(endpoint):
+              request = urllib.request.Request("https://api.avito.ru/autoload/v4/uploads/" + endpoint,
+                  headers={"Authorization": "Bearer " + token})
+              with open_request(request, "Avito report") as response:
+                  return json.load(response)
+          before = read("current")
+          print("RESULT", json.dumps({k: before.get(k) for k in ("upload_id", "status", "stats")}, ensure_ascii=False))
+          if str(before.get("upload_id")) != "647937812":
+              raise SystemExit("Current upload differs from first INSbobo batch")
+          for section in ("success_published", "error_params", "error_deleted", "problem_other"):
+              for page in range(1, 18):
+                  data = read(f"current/items?perPage=50&page={page}&sections={section}")
+                  items = data.get("items") or []
+                  for item in items:
+                      subset = {k: item[k] for k in ("ad_id", "avito_id") if k in item}
+                      subset["section"] = section
+                      subset["messages"] = [{"code": m.get("code"), "title": m.get("title"),
+                                              "description": m.get("description", "").split("<a")[0].strip()}
+                                             for m in item.get("messages", []) if m.get("type") == "error"]
+                      print("REPORT_ITEM", json.dumps(subset, ensure_ascii=False))
+                  if len(items) < 50:
+                      break
+          after = read("current")
+          print("RESULT_END", json.dumps({k: after.get(k) for k in ("upload_id", "status", "stats")}, ensure_ascii=False))
           PY

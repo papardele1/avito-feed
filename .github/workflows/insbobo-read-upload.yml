@@ -7,7 +7,7 @@ permissions: {}
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 9
     steps:
       - name: Check credentials and Autoload access
         env:
@@ -26,10 +26,10 @@ jobs:
               for attempt in range(3):
                   try:
                       return urllib.request.urlopen(request, timeout=20)
-                  except urllib.error.HTTPError as error:
-                      if error.code != 429 or attempt == 2:
-                          raise SystemExit(f"{label}: HTTP {error.code}.")
-                      time.sleep(20)
+                  except (TimeoutError, urllib.error.URLError) as error:
+                      if getattr(error, "code", 429) not in (429, 502, 503, 504) or attempt == 2:
+                          raise SystemExit(f"{label}: HTTP {getattr(error, 'code', type(error).__name__)}.")
+                      time.sleep(4 * (attempt + 1))
 
           data = urllib.parse.urlencode({
               "grant_type": "client_credentials",
@@ -56,9 +56,13 @@ jobs:
           print("RESULT", json.dumps({k: before.get(k) for k in ("upload_id", "status", "stats")}, ensure_ascii=False))
           if str(before.get("upload_id")) != "647937812":
               raise SystemExit("Current upload differs from first INSbobo batch")
-          for section in ("success_published", "error_params", "error_deleted", "problem_other"):
-              for page in range(1, 18):
-                  data = read(f"current/items?perPage=50&page={page}&sections={section}")
+          for section in ("error_deleted", "problem_other", "error_params", "success_published"):
+              for page in range(1, 14):
+                  try:
+                      data = read(f"current/items?perPage=100&page={page}&sections={section}")
+                  except (SystemExit, TimeoutError, OSError) as exc:
+                      print("REPORT_PAGE_ERROR", section, page, str(exc))
+                      continue
                   items = data.get("items") or []
                   for item in items:
                       subset = {k: item[k] for k in ("ad_id", "avito_id") if k in item}
@@ -67,7 +71,7 @@ jobs:
                                               "description": m.get("description", "").split("<a")[0].strip()}
                                              for m in item.get("messages", []) if m.get("type") == "error"]
                       print("REPORT_ITEM", json.dumps(subset, ensure_ascii=False))
-                  if len(items) < 50:
+                  if len(items) < 100:
                       break
           after = read("current")
           print("RESULT_END", json.dumps({k: after.get(k) for k in ("upload_id", "status", "stats")}, ensure_ascii=False))

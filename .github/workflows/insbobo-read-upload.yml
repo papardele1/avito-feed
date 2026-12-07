@@ -59,3 +59,4 @@ jobs:
           latest_success = read("last_successful")
           print("LAST_SUCCESS", json.dumps({k: latest_success.get(k) for k in ("upload_id", "status")}, ensure_ascii=False))
           PY
+

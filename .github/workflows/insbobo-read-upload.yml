@@ -1,4 +1,4 @@
-name: Read Avito report and pending child clothing fields
+name: Read Avito clothing taxonomy and exact size values
 on:
   push:
     branches: [insbobo-report-47826441647]
@@ -62,35 +62,24 @@ jobs:
               with open_request(req, "Avito metadata") as response:
                   return json.load(response)
 
-          def nodes(value, parents=()):
-              if isinstance(value, dict):
-                  title=next((value[k] for k in ("name","title","label") if isinstance(value.get(k),str)),"")
-                  alias=next((value[k] for k in ("slug","node_slug","id") if value.get(k) is not None),None)
-                  trail=parents+(title,) if title else parents
-                  if title and alias and any("детская одежда" in p.lower() for p in trail):
-                      yield trail,alias
-                  for child in value.values():
-                      if isinstance(child,(list,dict)):
-                          yield from nodes(child,trail)
-              elif isinstance(value,list):
-                  for child in value:
-                      yield from nodes(child,parents)
-
-          tree=metadata("/autoload/v1/user-docs/tree")
-          entries=list(dict.fromkeys(nodes(tree)))
-          for trail,alias in entries:
-              print("CLOTHING_NODE",json.dumps({"trail":trail,"alias":alias},ensure_ascii=False))
-          terms=("футбол","лонгслив","кардиган","плащ","толстовк","боди","комбинезон","юбки","бель","пальто","брюки","накидк")
-          selected={"Size","Delivery","Category","GoodsType","Apparel","ApparelType","ApparelSubType","Color","ColorName"}
-          for trail,alias in entries:
-              if not any(term in trail[-1].lower() for term in terms):
-                  continue
-              segment=urllib.parse.quote(str(alias),safe="")
+          for slug in ("kofty_2179527", "kofty", "futbolki", "tolstovki_2179526", "palto_i_plashhi_2179534", "palto_i_plashhi", "yubki", "natelnye_kombinezony", "natelnye_kombinezony1", "niznee_bele_2179525", "niznee_bele_2179569", "zilety_2179577", "bryuki_dlya_devochek", "bryuki", "drugoe_803", "drugoe_788"):
               try:
-                  schema=metadata(f"/autoload/v1/user-docs/node/{segment}/fields")
-                  fields=[entry for entry in schema.get("fields",[]) if entry.get("tag") in selected]
-                  print("CLOTHING_FIELDS",json.dumps({"trail":trail,"alias":alias,"required":[f.get("tag") for f in schema.get("fields",[]) if f.get("required")],"fields":fields},ensure_ascii=False))
-              except (OSError,ValueError,SystemExit) as exc:
-                  print("FIELD_ERROR",segment,str(exc))
-              time.sleep(0.35)
+                  info=metadata(f"/autoload/v1/user-docs/node/{slug}/fields")
+                  selected={"Size","Delivery","Category","GoodsType","Apparel","ApparelType","ApparelSubType","Color","ColorName"}
+                  fields=[entry for entry in info.get("fields",[]) if entry.get("tag") in selected]
+                  print("CLOTHING_FIELDS",json.dumps({"alias":slug,"fields":fields},ensure_ascii=False))
+                  for field in fields:
+                      if field["tag"]!="Size":
+                          continue
+                      for item in field.get("content",[]):
+                          link=item.get("values_link_xml")
+                          if not link:
+                              continue
+                          endpoint=urllib.parse.urlsplit(link)
+                          if endpoint.scheme!="https" or endpoint.netloc!="api.avito.ru" or not endpoint.path.startswith("/autoload/v1/user-docs/node/"):
+                              continue
+                          req=urllib.request.Request(link,headers={"Authorization":"Bearer "+token})
+                          with open_request(req,"Avito Size options") as response:
+                              print("SIZE_XML",slug,json.dumps(response.read(40000).decode()[:5500],ensure_ascii=False))
+              except (OSError,ValueError,SystemExit) as exc: print("FIELD_ERROR",slug,str(exc))
           PY

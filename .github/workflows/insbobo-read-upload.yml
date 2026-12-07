@@ -84,4 +84,4 @@ jobs:
                       print("SIZE_XML",slug,json.dumps(response.read(40000).decode()[:5500],ensure_ascii=False))
               except (OSError,ValueError,SystemExit) as exc: print("FIELD_ERROR",slug,str(exc))
           PY
-
+# Read-only report check, 2026-12-07 19:42 UTC

@@ -1,0 +1,57 @@
+name: Read boys jeans size vocabulary
+on:
+  push:
+    branches: [insbobo-report-47826441647]
+    paths: ['.github/workflows/avito-boys-jeans-size-read.yml']
+permissions: {}
+jobs:
+  read-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read category field and its linked XML options
+        env:
+          AVITO_CLIENT_ID: ${{ secrets.AVITO_CLIENT_ID }}
+          AVITO_CLIENT_SECRET: ${{ secrets.AVITO_CLIENT_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          import urllib.parse, urllib.request
+          from xml.etree import ElementTree as ET
+
+          hostname = "api.avito.ru"
+          base = "https://" + hostname
+          data = urllib.parse.urlencode({
+              "grant_type": "client_credentials",
+              "client_id": os.environ["AVITO_CLIENT_ID"],
+              "client_secret": os.environ["AVITO_CLIENT_SECRET"],
+          }).encode()
+          with urllib.request.urlopen(urllib.request.Request(base + "/token/", data=data,
+                  headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=20) as response:
+              token = json.load(response)["access_token"]
+
+          def get(url):
+              target = urllib.parse.urlsplit(url)
+              if target.scheme != "https" or target.netloc != hostname:
+                  raise ValueError("Unexpected documentation URL")
+              return urllib.request.urlopen(urllib.request.Request(url,
+                  headers={"Authorization": "Bearer " + token}), timeout=20)
+
+          slug = "dzhinsy"
+          with get(f"{base}/autoload/v1/user-docs/node/{slug}/fields") as response:
+              schema = json.load(response)
+          fields = {field["tag"]: field for field in schema["fields"]}
+          choices = {tag: [v["value"] for group in fields[tag]["content"] for v in group.get("values", [])]
+                     for tag in ("Category", "GoodsType", "Apparel", "ApparelType", "Color", "Delivery")}
+          links = {item["values_link_xml"] for item in fields["Size"]["content"] if item.get("values_link_xml")}
+          if len(links) != 1:
+              raise RuntimeError("The category must provide one XML size dictionary")
+          link = links.pop()
+          with get(link) as response:
+              sizes = [item.text for item in ET.fromstring(response.read()).findall("Size")]
+          if not sizes:
+              raise RuntimeError("The category's XML size dictionary is empty")
+          print("BOYS_JEANS_OPTIONS", json.dumps({
+              "slug": slug, "fields": choices, "size_source": link, "Size": sizes
+          }, ensure_ascii=False))
+          PY

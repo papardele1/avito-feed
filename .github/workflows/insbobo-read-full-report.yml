@@ -43,4 +43,4 @@ jobs:
           print("LAST_SUCCESS",json.dumps({k:last.get(k) for k in ('upload_id','status')}))
           PY
 
-# Refresh report status on December 8, 18:09 Europe/Rome.
+# Refresh report status on December 8, 18:34 Europe/Rome.

@@ -7,7 +7,7 @@ permissions: {}
 jobs:
   reconcile:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 8
     steps:
       - name: Read and seal Avito item statuses
         env:
@@ -49,7 +49,7 @@ jobs:
                       leaves[s['slug']]=s['count']
           read_sections(current['stats'])
           observation={}
-          for key in ('success_published','problem_other','error_params','error_blocked','error_deleted','error_fee_hard_limit'):
+          for key in ('success_published','problem_other','error_params','error_blocked','error_deleted'):
               count=leaves.get(key,0)
               if not count:
                   continue

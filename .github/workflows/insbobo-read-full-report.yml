@@ -7,7 +7,7 @@ permissions: {}
 jobs:
   reconcile:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - name: Read and seal Avito item statuses
         env:
@@ -15,21 +15,24 @@ jobs:
           AVITO_CLIENT_SECRET: ${{ secrets.AVITO_CLIENT_SECRET }}
         run: |
           python3 -u - <<'PY'
-          import base64, concurrent.futures, gzip, json, os, re, secrets, subprocess, tempfile, time
+          import base64, gzip, json, os, re, secrets, subprocess, tempfile, time
           from pathlib import Path
           import urllib.error, urllib.parse, urllib.request
 
           def request(path, data=None, token=None):
               req=urllib.request.Request('https://api.avito.ru'+path,data=data,headers={'Authorization':'Bearer '+token} if token else {})
-              for attempt in range(5):
+              for attempt in range(3):
                   try:
                       with urllib.request.urlopen(req,timeout=22) as response:
                           return json.load(response)
                   except (urllib.error.URLError,TimeoutError) as error:
                       status=getattr(error,'code',0)
-                      if status not in (0,429,502,503,504) or attempt==4:
-                          raise RuntimeError(f'{path.split("?")[0]} HTTP {status}') from None
-                      time.sleep(8*(attempt+1))
+                      retry=getattr(error,'headers',{}).get('Retry-After','') if getattr(error,'headers',None) else ''
+                      delay=int(retry) if retry.isdecimal() else 20*(attempt+1)
+                      if status not in (0,429,502,503,504) or attempt==2 or delay>60:
+                          raise RuntimeError(f'{path.split("?")[0]} HTTP {status}, Retry-After {retry or "unspecified"}') from None
+                      print('READ_RETRY',status,delay)
+                      time.sleep(delay)
 
           payload=urllib.parse.urlencode(dict(grant_type='client_credentials',client_id=os.environ['AVITO_CLIENT_ID'],client_secret=os.environ['AVITO_CLIENT_SECRET'])).encode()
           token=request('/token/',payload)['access_token']
@@ -49,26 +52,48 @@ jobs:
                       leaves[s['slug']]=s['count']
           read_sections(current['stats'])
           observation={}
+          progress={}
           for key in ('success_published','problem_other','error_params','error_blocked','error_deleted'):
               count=leaves.get(key,0)
               if not count:
                   continue
-              def page(p):
-                  args=urllib.parse.urlencode(dict(perPage=50,page=p,sections=key))
-                  return request(root+'current/items?'+args,token=token).get('items') or []
-              with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-                  items=[x for batch in pool.map(page,range(1,(count+49)//50+1)) for x in batch]
-              if len(items)!=count or len({i.get('ad_id') for i in items})!=len(items):
-                  raise SystemExit(f'Incomplete item coverage for {key}: {len(items)}/{count}')
+              items=[]
+              seen=set()
+              progress[key]={'expected':count,'pages':0}
+              for page in range(1,(count+49)//50+1):
+                  time.sleep(3)
+                  args=urllib.parse.urlencode(dict(perPage=50,page=page,sections=key))
+                  try:
+                      rows=request(root+'current/items?'+args,token=token).get('items') or []
+                  except RuntimeError as err:
+                      progress[key]['error']=str(err)
+                      print('READ_STOP',key,page,str(err))
+                      break
+                  if len(rows)!=min(50,count-50*(page-1)) or any(not row.get('ad_id') for row in rows):
+                      progress[key]['error']='Unexpected page length or missing feed ID'
+                      break
+                  ids={row['ad_id'] for row in rows}
+                  if len(ids)!=len(rows) or seen.intersection(ids):
+                      progress[key]['error']='Duplicate feed ID across pages'
+                      break
+                  seen.update(ids)
+                  items.extend(rows)
+                  progress[key]['pages']=page
               observation[key]=[{'ad_id':i.get('ad_id'),'avito_id':i.get('avito_id'),'url':i.get('url') or i.get('avito_url'),
                                  'messages':[[m.get('type'),m.get('code'),m.get('title'),m.get('description')]
                                              for m in (i.get('messages') or [])] if key in ('error_params','error_blocked') else []} for i in items]
-              print('STATUS_ROWS',key,len(items))
-          end=request(root+'current',token=token)
-          if end['upload_id']!=current['upload_id'] or end['stats']!=current['stats']:
-              raise SystemExit('Avito report changed while paging')
-          result=dict(current={k:current.get(k) for k in ('upload_id','status','stats')},last={k:last.get(k) for k in ('upload_id','status')},items=observation)
-          public="-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmHoYEorswKBcWAfQLMuU\ngja6uz38LQPhpNvurnPn8crxebKMLlcXNzeY4oc3CqlFnvvi1TLzpXTBi5fqX1+n\nEsieM/ORq2NRfezn5nNQnetl6OtL87VLbasunfqItCtYjyrd7RGq1moU5YHbMp+Z\niLFx3Ov08rUUSv4MmPmL5hB6p3nZPq35qEe2dpDKqiXfP9ZCJVh4Cdlte3Lnjvms\nOQdPQdhXvw3+sLbmhyCncGOoWS8BpW+gvKIsrp0ZGBKbfcxoGqAzIt4QoSEdwqo8\nf3QTkY4m7RthFgoJvCWVNCqwc2DAUyNCP8cS9bCMZ4NvamVGEa91q/juYK1MpkLQ\nHQIDAQAB\n-----END PUBLIC KEY-----"
+              print('STATUS_ROWS',key,len(items),count)
+              if 'error' in progress[key]:
+                  break
+          try:
+              end=request(root+'current',token=token)
+          except RuntimeError as err:
+              print('READ_FINAL_CHECK',str(err))
+              end={}
+          same_report=end.get('upload_id')==current.get('upload_id') and end.get('stats')==current.get('stats')
+          print('SNAPSHOT_VERIFIED',same_report)
+          result=dict(current={k:current.get(k) for k in ('upload_id','status','stats')},last={k:last.get(k) for k in ('upload_id','status')},items=observation,progress=progress,snapshot_verified=same_report)
+          public="-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyFU1908/o5RFJ6L+NAgv\nSZH3e/Jz/jbOp7z2j2hpsX0YdtUByka+CupuSHsI3ksGWQTiuF5oZ4AT/inqRVTb\nWUxWZYUNTb5eBm2F7JicHyoNfCbv30HYxGq/h8LdTvnkxfErjGvwcP/hZjDkycxv\nU6+OMKIs5UdyrOpSgY7ce0uE/uOoQ7llLySY0b6g5tZZp2uoYsuOX9c9zCHniGFE\nNpQ0nF9hYBeEZ+Dil2MKysdQu1k6wIR30f3fYDkZQzf2h/LZ2tvQkK90iJ5cobyQ\nW5MDbf5rQI6LbCt4s21Wyoj5wTQ0J9JL2SmfTvt700Cw9Un7KzIpiEzJKm94jukY\n6wIDAQAB\n-----END PUBLIC KEY-----"
           with tempfile.TemporaryDirectory() as tmp:
               p=Path(tmp)
               (p/'pub').write_text(public)

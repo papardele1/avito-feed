@@ -1,0 +1,12 @@
+name: Stage INSbobo publication
+on:
+  push:
+    branches: [insbobo-publication-staging]
+    paths: ['.github/workflows/insbobo-stage-publication.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "INSbobo staging workflow is available"

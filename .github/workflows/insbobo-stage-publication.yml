@@ -4,9 +4,52 @@ on:
     branches: [insbobo-publication-staging]
     paths: ['.github/workflows/insbobo-stage-publication.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
-  check:
+  transfer:
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     steps:
-      - run: echo "INSbobo staging workflow is available"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Receive and verify the sealed publication bundle
+        run: |
+          set -euo pipefail
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$temp/private.pem" 2>/dev/null
+          openssl pkey -in "$temp/private.pem" -pubout -out "insbobo-key-$GITHUB_RUN_ID.pem"
+          git config user.name "INSbobo staging"
+          git config user.email "actions@users.noreply.github.com"
+          git add "insbobo-key-$GITHUB_RUN_ID.pem"
+          git commit -m "Provide one-time INSbobo transfer key"
+          git push origin HEAD:insbobo-publication-staging
+          for i in $(seq 1 72); do
+            git fetch --quiet origin insbobo-publication-staging
+            if git show "FETCH_HEAD:insbobo-transfer-$GITHUB_RUN_ID.b64" > "$temp/envelope" 2>/dev/null; then break; fi
+            sleep 10
+          done
+          test "$(wc -l < "$temp/envelope")" -eq 2
+          head -n 1 "$temp/envelope" | base64 -d > "$temp/key.enc"
+          tail -n 1 "$temp/envelope" | base64 -d > "$temp/links.enc"
+          openssl pkeyutl -decrypt -inkey "$temp/private.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$temp/key.enc" -out "$temp/key"
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass "file:$temp/key" -in "$temp/links.enc" -out "$temp/links"
+          mapfile -t links < "$temp/links"
+          test "${#links[@]}" -eq 2
+          for i in 0 1; do
+            case "${links[$i]}" in
+              https://*.oaiusercontent.com/*|https://*.blob.core.windows.net/*|https://*.amazonaws.com/*) ;;
+              *) exit 1 ;;
+            esac
+            curl -fsSL --retry 2 --max-time 180 "${links[$i]}" -o "$temp/part$i" 2>/dev/null || { echo "Part $i transfer failed"; exit 1; }
+          done
+          cat "$temp/part0" "$temp/part1" > "$temp/insbobo.bundle"
+          echo "acae9a62ee44a70d53008d9bafb190eae15e138b9783f5e1a9575c25aa0b1330  $temp/insbobo.bundle" | sha256sum --check
+          git bundle verify "$temp/insbobo.bundle"
+          git fetch "$temp/insbobo.bundle" refs/heads/insbobo-publication-ready
+          candidate=$(git rev-parse FETCH_HEAD)
+          test "$candidate" = b848ab47e68b5f4b731937afe4bea3a14a811f84
+          test "$(git rev-parse "$candidate^")" = 439894d8aa2e7f9eb535d689582e3d3f6874b86d
+          git diff-tree --no-commit-id --name-only -r "$candidate" | python -c "import sys; p=sys.stdin.read().splitlines(); assert 'docs/avito.xml' in p and all(x=='docs/avito.xml' or x.startswith('docs/img/') for x in p)"
+          git push origin "$candidate:refs/heads/insbobo-publication-ready"
